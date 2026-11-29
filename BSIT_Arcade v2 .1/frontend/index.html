@@ -11,11 +11,10 @@
                 extend: {
                     fontFamily: {
                         sans: ['Inter', 'system-ui', 'sans-serif'],
-                        mono: ['JetBrains Mono', 'monospace'],
                     },
                     colors: {
                         obsidian: '#060911',
-                        slatepanel: '#0d1320',
+                        slatepanel: '#0d1320', 
                     }
                 }
             }
@@ -23,7 +22,7 @@
     </script>
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800;900&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800;900&display=swap" rel="stylesheet">
     <script src="https://unpkg.com/lucide@latest"></script>
     <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
     <link rel="stylesheet" href="styles.css">
@@ -75,10 +74,15 @@
                                 <option value="Faculty">Faculty</option>
                             </select>
                         </label>
-                        <label class="auth-field">
-                            <span>Password</span>
-                            <input id="authPasswordInput" type="password" autocomplete="current-password" minlength="6" required placeholder="rene123">
-                        </label>
+                        <div class="auth-field">
+                            <label for="authPasswordInput">Password</label>
+                            <div class="password-input-wrap">
+                                <input id="authPasswordInput" type="password" autocomplete="current-password" minlength="6" required placeholder="Enter your password">
+                                <button id="togglePasswordButton" class="password-toggle" type="button" aria-label="Show password" aria-pressed="false" onclick="togglePasswordVisibility()">
+                                    <i data-lucide="eye" aria-hidden="true"></i>
+                                </button>
+                            </div>
+                        </div>
                         <p id="authFeedback" class="auth-feedback" role="status" aria-live="polite"></p>
                         <button id="authSubmitButton" class="auth-submit" type="submit">Sign in</button>
                     </form>
@@ -299,7 +303,7 @@
                         <i data-lucide="message-square-quote" class="w-4 h-4 text-emerald-400"></i>
                         <span>Recent Reviews (`reviews`)</span>
                     </h3>
-                    <span class="text-[11px] font-mono text-slate-400">1.00 - 5.00 Scale</span>
+                    <span class="text-[11px] text-slate-400">Ratings from 1 to 5</span>
                 </div>
                 <div id="recentReviewsList" class="space-y-2.5 max-h-72 overflow-y-auto pr-1">
                     <!-- Populated dynamically -->
@@ -317,21 +321,39 @@
         <section class="bg-slatepanel border border-slate-800 rounded-2xl p-6 space-y-5 shadow-xl">
             <div class="flex flex-wrap justify-between items-start gap-4 border-b border-slate-800 pb-4">
                 <div>
-                    <span class="text-[11px] font-mono uppercase tracking-wider text-emerald-400 bg-emerald-500/10 border border-emerald-500/20 px-2.5 py-0.5 rounded">Live Query Execution</span>
-                    <h2 class="text-xl font-extrabold text-white mt-2">Version Playtime &amp; Session Aggregation Analytics</h2>
-                    <p class="text-xs text-slate-400 mt-1">Real-time execution of the analytical JOIN across <code class="text-cyan-400">games</code>, <code class="text-cyan-400">game_versions</code>, and <code class="text-cyan-400">game_sessions</code>.</p>
+                    <span class="text-[11px] uppercase tracking-wider text-emerald-400 bg-emerald-500/10 border border-emerald-500/20 px-2.5 py-0.5 rounded">Analytics</span>
+                    <h2 class="text-xl font-extrabold text-white mt-2">Game activity</h2>
+                    <p class="text-xs text-slate-400 mt-1">See how often each game version is played and how much time players spend with it.</p>
                 </div>
-                <div class="bg-slate-950 border border-slate-800 rounded-xl px-3.5 py-2 font-mono text-xs text-slate-300">
-                    <div>Index Scan: <span class="text-emerald-400 font-bold">idx_game_sessions_version_user</span></div>
-                    <div class="text-[10px] text-slate-500">Est. Cost: 0.28..84.15 (54% Faster)</div>
+            </div>
+
+            <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                <div class="rounded-xl border border-slate-800 bg-slate-950/70 p-4">
+                    <p class="text-[10px] uppercase text-slate-500">Play sessions</p>
+                    <p id="analyticsTotalSessions" class="mt-1 text-2xl font-black text-cyan-400">0</p>
                 </div>
+                <div class="rounded-xl border border-slate-800 bg-slate-950/70 p-4">
+                    <p class="text-[10px] uppercase text-slate-500">Total playtime</p>
+                    <p id="analyticsTotalPlaytime" class="mt-1 text-2xl font-black text-emerald-400">0 mins</p>
+                </div>
+                <div class="rounded-xl border border-slate-800 bg-slate-950/70 p-4">
+                    <p class="text-[10px] uppercase text-slate-500">Most played game</p>
+                    <p id="analyticsTopGame" class="mt-1 text-base font-bold text-white truncate">No gameplay yet</p>
+                </div>
+            </div>
+
+            <div class="flex justify-end">
+                <button type="button" onclick="exportAnalyticsCsv()" class="secondary-button flex items-center gap-2">
+                    <i data-lucide="download" class="w-4 h-4"></i>
+                    Export Analytics CSV
+                </button>
             </div>
 
             <!-- Live Query Results Table -->
             <div class="overflow-x-auto rounded-xl border border-slate-800">
                 <table class="w-full text-left text-xs border-collapse">
                     <thead>
-                        <tr class="bg-slate-950 text-slate-400 font-mono uppercase text-[11px] border-b border-slate-800">
+                        <tr class="bg-slate-950 text-slate-400 uppercase text-[11px] border-b border-slate-800">
                             <th class="p-3.5">Game Title</th>
                             <th class="p-3.5">Version</th>
                             <th class="p-3.5">Developer</th>
@@ -340,7 +362,7 @@
                             <th class="p-3.5 text-right">High Score</th>
                         </tr>
                     </thead>
-                    <tbody id="task4AnalyticsTableBody" class="divide-y divide-slate-800/80 font-mono text-slate-200 bg-slate-900/40">
+                    <tbody id="task4AnalyticsTableBody" class="divide-y divide-slate-800/80 text-slate-200 bg-slate-900/40">
                         <!-- Dynamically computed rows -->
                     </tbody>
                 </table>
