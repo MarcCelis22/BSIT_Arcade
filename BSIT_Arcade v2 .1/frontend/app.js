@@ -20,6 +20,27 @@
         let timerInterval = null;
         let timerSeconds = 0;
 
+        function escapeHtml(value) {
+            return String(value ?? '')
+                .replaceAll('&', '&amp;')
+                .replaceAll('<', '&lt;')
+                .replaceAll('>', '&gt;')
+                .replaceAll('"', '&quot;')
+                .replaceAll("'", '&#039;');
+        }
+
+        function formatRelativeDate(value) {
+            if (!value) return 'Recently';
+            const date = new Date(value);
+            if (Number.isNaN(date.getTime())) return 'Recently';
+            return date.toLocaleString([], {
+                month: 'short',
+                day: 'numeric',
+                hour: '2-digit',
+                minute: '2-digit'
+            });
+        }
+
         // Pre-populated Realistic BSIT Arcade Dataset (Matches 6 PostgreSQL Tables)
         const dbState = {
             users: [
@@ -205,6 +226,18 @@
                 : 'Pick up where you left off in the campus arcade.';
             document.getElementById('authSubmitButton').innerText = isSignUp ? 'Create account' : 'Sign in';
             setAuthFeedback('');
+        }
+
+        function togglePasswordVisibility() {
+            const passwordInput = document.getElementById('authPasswordInput');
+            const toggleButton = document.getElementById('togglePasswordButton');
+            const isVisible = passwordInput.type === 'text';
+
+            passwordInput.type = isVisible ? 'password' : 'text';
+            toggleButton.setAttribute('aria-label', isVisible ? 'Show password' : 'Hide password');
+            toggleButton.setAttribute('aria-pressed', String(!isVisible));
+            toggleButton.innerHTML = `<i data-lucide="${isVisible ? 'eye' : 'eye-off'}" aria-hidden="true"></i>`;
+            lucide.createIcons();
         }
 
         function setAuthFeedback(message) {
@@ -551,8 +584,10 @@
             grid.innerHTML = filtered.map(game => {
                 const dev = dbState.users.find(u => u.user_id === game.developer_id) || { user_name: 'Unknown Dev' };
                 const cat = dbState.categories.find(c => c.category_id === game.category_id) || { category_name: 'General' };
-                const versions = dbState.game_versions.filter(v => v.game_id === game.game_id);
-                const latestVersion = versions.length > 0 ? versions[versions.length - 1] : { version_number: 'v1.0.0', download_url: '#' };
+                const versions = dbState.game_versions
+                    .filter(v => v.game_id === game.game_id)
+                    .sort((a, b) => new Date(b.uploaded_at || 0) - new Date(a.uploaded_at || 0));
+                const latestVersion = versions.length > 0 ? versions[0] : { version_number: 'v1.0.0', download_url: '#', version_id: '' };
                 const gameReviews = dbState.reviews.filter(r => r.game_id === game.game_id);
                 const avgRating = gameReviews.length > 0
                     ? (gameReviews.reduce((acc, r) => acc + Number(r.rating), 0) / gameReviews.length).toFixed(2)
@@ -623,16 +658,19 @@
         function renderActivityFeeds() {
             // Recent Sessions
             const sessionsContainer = document.getElementById('recentSessionsList');
-            const sortedSessions = [...dbState.game_sessions].reverse();
-            sessionsContainer.innerHTML = sortedSessions.map(s => {
+            const sortedSessions = [...dbState.game_sessions]
+                .sort((a, b) => new Date(b.played_at || 0) - new Date(a.played_at || 0))
+                .slice(0, 8);
+            sessionsContainer.innerHTML = sortedSessions.length
+                ? sortedSessions.map(s => {
                 const user = dbState.users.find(u => u.user_id === s.user_id) || { user_name: 'Student' };
                 const ver = dbState.game_versions.find(v => v.version_id === s.version_id) || { version_number: 'v1.0', game_id: '' };
                 const game = dbState.games.find(g => g.game_id === ver.game_id) || { title: 'Unknown Game' };
                 return `
                     <div class="bg-slate-950/90 border border-slate-800/80 rounded-xl p-3 flex items-center justify-between gap-3 text-xs">
                         <div class="min-w-0">
-                            <p class="font-bold text-slate-200 truncate">${game.title} <span class="text-cyan-400 font-mono text-[11px]">(${ver.version_number})</span></p>
-                            <p class="text-[11px] text-slate-400 font-mono mt-0.5">Player: ${user.user_name}</p>
+                            <p class="font-bold text-slate-200 truncate">${escapeHtml(game.title)} <span class="text-cyan-400 font-mono text-[11px]">(${escapeHtml(ver.version_number)})</span></p>
+                            <p class="text-[11px] text-slate-400 font-mono mt-0.5">Player: ${escapeHtml(user.user_name)} &bull; ${escapeHtml(formatRelativeDate(s.played_at))}</p>
                         </div>
                         <div class="text-right font-mono shrink-0">
                             <span class="text-emerald-400 font-bold block">${Number(s.play_time_minutes).toFixed(1)} mins</span>
@@ -640,25 +678,30 @@
                         </div>
                     </div>
                 `;
-            }).join('');
+            }).join('')
+                : '<p class="text-xs text-slate-500 italic py-4 text-center">No play sessions recorded yet.</p>';
 
             // Recent Reviews
             const reviewsContainer = document.getElementById('recentReviewsList');
-            const sortedReviews = [...dbState.reviews].reverse();
-            reviewsContainer.innerHTML = sortedReviews.map(r => {
+            const sortedReviews = [...dbState.reviews]
+                .sort((a, b) => new Date(b.created_at || 0) - new Date(a.created_at || 0))
+                .slice(0, 8);
+            reviewsContainer.innerHTML = sortedReviews.length
+                ? sortedReviews.map(r => {
                 const user = dbState.users.find(u => u.user_id === r.user_id) || { user_name: 'Reviewer', role: 'Student' };
                 const game = dbState.games.find(g => g.game_id === r.game_id) || { title: 'Game' };
                 return `
                     <div class="bg-slate-950/90 border border-slate-800/80 rounded-xl p-3 space-y-1 text-xs">
                         <div class="flex justify-between items-center gap-2">
-                            <span class="font-bold text-slate-200 truncate">${game.title}</span>
+                            <span class="font-bold text-slate-200 truncate">${escapeHtml(game.title)}</span>
                             <span class="text-amber-400 font-mono font-bold shrink-0">\u2605 ${Number(r.rating).toFixed(2)}</span>
                         </div>
-                        <p class="text-slate-300 text-[11px] leading-relaxed">"${r.comment || 'No comment provided.'}"</p>
-                        <p class="text-[10px] font-mono text-slate-500">&mdash; ${user.user_name} (${user.role})</p>
+                        <p class="text-slate-300 text-[11px] leading-relaxed">"${escapeHtml(r.comment || 'No comment provided.')}"</p>
+                        <p class="text-[10px] font-mono text-slate-500">&mdash; ${escapeHtml(user.user_name)} (${escapeHtml(user.role)}) &bull; ${escapeHtml(formatRelativeDate(r.created_at))}</p>
                     </div>
                 `;
-            }).join('');
+            }).join('')
+                : '<p class="text-xs text-slate-500 italic py-4 text-center">No reviews submitted yet.</p>';
         }
 
         function renderTask4AnalyticsTable() {
@@ -684,14 +727,50 @@
 
             tbody.innerHTML = rows.map(r => `
                 <tr class="hover:bg-slate-800/40 transition-colors">
-                    <td class="p-3.5 font-sans font-bold text-white">${r.gameTitle}</td>
-                    <td class="p-3.5 text-cyan-400">${r.versionNumber}</td>
-                    <td class="p-3.5 font-sans text-slate-400">${r.devName}</td>
+                    <td class="p-3.5 font-sans font-bold text-white">${escapeHtml(r.gameTitle)}</td>
+                    <td class="p-3.5 text-cyan-400">${escapeHtml(r.versionNumber)}</td>
+                    <td class="p-3.5 font-sans text-slate-400">${escapeHtml(r.devName)}</td>
                     <td class="p-3.5 text-right text-slate-200">${r.totalSessions}</td>
                     <td class="p-3.5 text-right text-emerald-400 font-bold">${r.aggregatePlaytime.toFixed(2)} mins</td>
                     <td class="p-3.5 text-right text-amber-400">${r.highScore}</td>
                 </tr>
             `).join('');
+
+            const totalSessions = rows.reduce((sum, row) => sum + row.totalSessions, 0);
+            const totalPlaytime = rows.reduce((sum, row) => sum + row.aggregatePlaytime, 0);
+            const topGame = rows[0];
+            document.getElementById('analyticsTotalSessions').innerText = totalSessions;
+            document.getElementById('analyticsTotalPlaytime').innerText = `${totalPlaytime.toFixed(1)} mins`;
+            document.getElementById('analyticsTopGame').innerText = topGame && topGame.totalSessions > 0
+                ? topGame.gameTitle
+                : 'No gameplay yet';
+        }
+
+        function exportAnalyticsCsv() {
+            const header = ['Game Title', 'Version', 'Developer', 'Total Sessions', 'Aggregate Playtime (Mins)', 'High Score'];
+            const rows = dbState.game_versions.map(ver => {
+                const game = dbState.games.find(g => g.game_id === ver.game_id) || { title: 'Unknown', developer_id: '' };
+                const dev = dbState.users.find(u => u.user_id === game.developer_id) || { user_name: 'Unknown' };
+                const sessions = dbState.game_sessions.filter(s => s.version_id === ver.version_id);
+                return [
+                    game.title,
+                    ver.version_number,
+                    dev.user_name,
+                    sessions.length,
+                    sessions.reduce((sum, s) => sum + Number(s.play_time_minutes || 0), 0).toFixed(2),
+                    sessions.length ? Math.max(...sessions.map(s => Number(s.score || 0))) : 0
+                ];
+            });
+            const csv = [header, ...rows]
+                .map(row => row.map(value => `"${String(value).replaceAll('"', '""')}"`).join(','))
+                .join('\n');
+            const url = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }));
+            const link = document.createElement('a');
+            link.href = url;
+            link.download = 'bsit-arcade-analytics.csv';
+            link.click();
+            URL.revokeObjectURL(url);
+            showToast('Analytics exported as CSV.', 'success');
         }
 
         // ---------------------------------------------------------------------
@@ -769,6 +848,9 @@
 
         function closeGameDetailModal() {
             stopSessionTimer();
+            timerSeconds = 0;
+            const timerDisplay = document.getElementById('liveTimerDisplay');
+            if (timerDisplay) timerDisplay.innerText = '00:00';
             document.getElementById('gameDetailModal').classList.add('hidden');
             currentDetailGameId = null;
         }
@@ -1040,7 +1122,12 @@
         }
 
         document.addEventListener('keydown', event => {
-            if (event.key === 'Escape') closeQrModal();
+            if (event.key !== 'Escape') return;
+            closeQrModal();
+            const gameDetailModal = document.getElementById('gameDetailModal');
+            if (gameDetailModal && !gameDetailModal.classList.contains('hidden')) closeGameDetailModal();
+            const publishModal = document.getElementById('publishModal');
+            if (publishModal && !publishModal.classList.contains('hidden')) closePublishModal();
         });
 
         function switchMainView(viewName) {
